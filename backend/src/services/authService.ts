@@ -1,6 +1,8 @@
 import { PublicUser, toPublicUser } from '../models/user';
 import { UserRepository } from '../repositories/userRepository';
 import { hashPassword } from './passwordHasher';
+import { ConflictError } from '../errors';
+import { isUniqueViolation } from '../db/errors';
 
 export interface RegisterInput { name: string; email: string; password: string }
 
@@ -10,10 +12,17 @@ export class AuthService {
 
     async register(input: RegisterInput): Promise<PublicUser> {
         const passwordHash = await hashPassword(input.password);
-        // Role is set HERE, never taken from the request, so nobody can register as admin.
-        const user = await this.users.create({
-            name: input.name, email: input.email, passwordHash, role: 'user',
-        });
-        return toPublicUser(user);
+        try {
+            const user = await this.users.create({
+                name: input.name, email: input.email, passwordHash, role: 'user',
+            });
+            return toPublicUser(user);
+        } catch (error) {
+            // Let the database enforce uniqueness: it is race-safe, unlike "check then insert".
+            if (isUniqueViolation(error)) {
+                throw new ConflictError('EMAIL_ALREADY_REGISTERED', 'An account with this email already exists');
+            }
+            throw error;
+        }
     }
 }

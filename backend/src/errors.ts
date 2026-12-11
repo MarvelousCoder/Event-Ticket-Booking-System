@@ -1,0 +1,18 @@
+// Errors we expect and know how to describe to the client.
+export class AppError extends Error {
+    constructor(
+        public readonly statusCode: number,
+        public readonly code: string,      // stable, machine-readable
+        message: string,                   // human-readable
+    ) {
+        super(message);
+    }
+}
+
+export class ValidationError extends AppError {
+    constructor(message: string) { super(400, 'VALIDATION_ERROR', message); }
+}
+
+export class ConflictError extends AppError {
+    constructor(code: string, message: string) { super(409, code, message); }
+}
