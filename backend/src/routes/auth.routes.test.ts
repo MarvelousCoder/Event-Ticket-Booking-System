@@ -2,6 +2,9 @@ import request from 'supertest';
 import { createApp } from '../app';
 import { db } from '../db/knex';
 import { resetDb } from '../test/resetDb';
+import { config } from '../config';
+import jwt from 'jsonwebtoken';
+
 
 describe('POST /api/auth/register', () => {
     const app = createApp();
@@ -77,4 +80,55 @@ describe('POST /api/auth/register', () => {
         expect(res.status).toBe(400);
         expect(res.body.error.code).toBe('INVALID_JSON');
       });
+});
+
+describe('POST /api/auth/login', () => {
+    const app = createApp();
+    const credentials = { email: 'asha@example.com', password: 'Passw0rd!' };
+
+    beforeEach(async () => {
+        await resetDb();
+        await request(app).post('/api/auth/register').send({ name: 'Asha Rao', ...credentials });
+    });
+
+    it('returns a signed token and the user for correct credentials', async () => {
+        const res = await request(app).post('/api/auth/login').send(credentials);
+
+        expect(res.status).toBe(200);
+        expect(res.body.user).toEqual({
+            id: expect.any(String), name: 'Asha Rao', email: 'asha@example.com', role: 'user',
+        });
+        const payload = jwt.verify(res.body.token, config.jwtSecret) as jwt.JwtPayload;
+        expect(payload.sub).toBe(res.body.user.id);
+        expect(payload.role).toBe('user');
+        expect(payload.exp).toBeGreaterThan(Date.now() / 1000);
+    });
+
+    it('accepts the email in any letter case', async () => {
+        const res = await request(app).post('/api/auth/login')
+            .send({ ...credentials, email: 'ASHA@example.com' });
+        expect(res.status).toBe(200);
+    });
+
+    it('gives the SAME 401 for a wrong password and an unknown email', async () => {
+        const wrongPassword = await request(app).post('/api/auth/login')
+            .send({ ...credentials, password: 'WrongPass1!' });
+        const unknownEmail = await request(app).post('/api/auth/login')
+            .send({ email: 'nobody@example.com', password: 'Passw0rd!' });
+
+        expect(wrongPassword.status).toBe(401);
+        expect(unknownEmail.status).toBe(401);
+        expect(wrongPassword.body.error.code).toBe('INVALID_CREDENTIALS');
+        // Identical messages: an attacker can't discover which emails are registered.
+        expect(unknownEmail.body).toEqual(wrongPassword.body);
+    });
+
+    it.each([
+        ['no email', { password: 'Passw0rd!' }],
+        ['no password', { email: 'asha@example.com' }],
+    ])('rejects %s with 400', async (_label, body) => {
+        const res = await request(app).post('/api/auth/login').send(body);
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    });
 });
