@@ -15,4 +15,6 @@ export const config = {
     port: Number(process.env.PORT ?? 3000),
     // Tests use a separate database so they can never touch development data.
     databaseUrl: required(isTest ? 'TEST_DATABASE_URL' : 'DATABASE_URL'),
+    // Higher cost = slower hashing = harder to brute-force. Tests use the minimum so they stay fast.
+    bcryptRounds: isTest ? 4 : 10,
 };
