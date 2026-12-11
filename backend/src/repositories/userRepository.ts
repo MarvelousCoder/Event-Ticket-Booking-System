@@ -25,4 +25,8 @@ export class UserRepository {
             .returning('*');
         return toUser(row as UserRow);
     }
+    async findByEmail(email: string): Promise<User | undefined> {
+        const row = await db('users').where({ email }).first();
+        return row ? toUser(row as UserRow) : undefined;
+      }
 }

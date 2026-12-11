@@ -9,3 +9,8 @@ export const registerSchema = z.object({
         .max(72, 'Password must be at most 72 characters'),
 });
 // zod drops unknown fields by default, so a client-sent "role" never reaches our code.
+
+export const loginSchema = z.object({
+    email: z.string().trim().toLowerCase().email('A valid email is required'),
+    password: z.string().min(1, 'Password is required'),
+});

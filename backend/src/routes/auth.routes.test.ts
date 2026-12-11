@@ -5,13 +5,13 @@ import { resetDb } from '../test/resetDb';
 import { config } from '../config';
 import jwt from 'jsonwebtoken';
 
+afterAll(() => db.destroy());
 
 describe('POST /api/auth/register', () => {
     const app = createApp();
     const validBody = { name: 'Asha Rao', email: 'asha@example.com', password: 'Passw0rd!' };
 
     beforeEach(resetDb);          // every test starts with empty tables
-    afterAll(() => db.destroy());
 
     it('creates a user and never returns the password', async () => {
         const res = await request(app).post('/api/auth/register').send(validBody);

@@ -17,4 +17,6 @@ export const config = {
     databaseUrl: required(isTest ? 'TEST_DATABASE_URL' : 'DATABASE_URL'),
     // Higher cost = slower hashing = harder to brute-force. Tests use the minimum so they stay fast.
     bcryptRounds: isTest ? 4 : 10,
+    jwtSecret: required('JWT_SECRET'),
+    jwtExpiresInSeconds: Number(process.env.JWT_EXPIRES_IN_SECONDS ?? 3600),
 };
