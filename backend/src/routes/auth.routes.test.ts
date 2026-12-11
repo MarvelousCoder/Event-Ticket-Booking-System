@@ -27,4 +27,54 @@ describe('POST /api/auth/register', () => {
         expect(row.password_hash).not.toBe(validBody.password);
         expect(row.password_hash).toMatch(/^\$2[aby]\$/);   // bcrypt hashes start like $2b$
     });
+
+    it.each([
+        ['a missing name', { ...validBody, name: '' }],
+        ['an invalid email', { ...validBody, email: 'not-an-email' }],
+        ['a too-short password', { ...validBody, password: 'short' }],
+        ['a password over 72 characters', { ...validBody, password: 'a'.repeat(73) }],
+        ['no body at all', undefined],
+    ])('rejects %s with 400', async (_label, body) => {
+        const res = await request(app).post('/api/auth/register').send(body);
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
+        expect(res.body.error.message).toEqual(expect.any(String));
+    });
+
+    it('rejects a duplicate email with 409', async () => {
+        await request(app).post('/api/auth/register').send(validBody);
+        const res = await request(app).post('/api/auth/register').send(validBody);
+
+        expect(res.status).toBe(409);
+        expect(res.body.error.code).toBe('EMAIL_ALREADY_REGISTERED');
+    });
+
+    it('treats email addresses as case-insensitive', async () => {
+        await request(app).post('/api/auth/register').send(validBody);
+        const res = await request(app)
+            .post('/api/auth/register')
+            .send({ ...validBody, email: 'ASHA@Example.com' });
+
+        expect(res.status).toBe(409);
+    });
+
+    it('ignores a role sent by the client', async () => {
+        const res = await request(app)
+            .post('/api/auth/register')
+            .send({ ...validBody, role: 'admin' });
+
+        expect(res.status).toBe(201);
+        expect(res.body.user.role).toBe('user');
+    });
+
+    it('answers malformed JSON with 400 INVALID_JSON', async () => {
+        const res = await request(app)
+            .post('/api/auth/register')
+            .set('Content-Type', 'application/json')
+            .send('{ this is not json');
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('INVALID_JSON');
+      });
 });
