@@ -1,3 +1,4 @@
+import { resetDb } from '../test/resetDb';
 import { db } from './knex';
 
 // A valid event row, so each test only changes the field it is about.
@@ -8,7 +9,8 @@ const validEvent = {
 };
 
 describe('database schema', () => {
-    afterEach(async () => { await db('events').del(); });
+    // afterEach(async () => { await db('events').del(); });
+    afterEach(resetDb);
     afterAll(async () => { await db.destroy(); });
 
     it.each(['users', 'events', 'bookings'])('has a %s table', async (table) => {
