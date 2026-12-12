@@ -20,3 +20,8 @@ export class ConflictError extends AppError {
 export class UnauthorizedError extends AppError {
     constructor(code: string, message: string) { super(401, code, message); }
   }
+
+// 403: we know who you are, but you are not allowed to do this.
+export class ForbiddenError extends AppError {
+    constructor(message: string) { super(403, 'FORBIDDEN', message); }
+  }

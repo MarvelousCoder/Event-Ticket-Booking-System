@@ -1,9 +1,9 @@
 import express from 'express';
 import request from 'supertest';
 import { createAuthenticate } from './authenticate';
-import { requireAdmin } from './requireAdmin';
 import { errorHandler } from './errorHandler';
 import { TokenService } from '../services/tokenService';
+import { requireAdmin } from './requireAdmin';
 
 describe('requireAdmin middleware', () => {
     const tokens = new TokenService();
