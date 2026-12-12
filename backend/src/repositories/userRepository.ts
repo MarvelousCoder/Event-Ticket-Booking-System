@@ -25,8 +25,15 @@ export class UserRepository {
             .returning('*');
         return toUser(row as UserRow);
     }
+
     async findByEmail(email: string): Promise<User | undefined> {
         const row = await db('users').where({ email }).first();
         return row ? toUser(row as UserRow) : undefined;
-      }
+    }
+
+    // Changes only the role; used when promoting an existing account to admin.
+    async updateRole(id: string, role: Role): Promise<User> {
+        const [row] = await db('users').where({ id }).update({ role }).returning('*');
+        return toUser(row as UserRow);
+    }
 }
