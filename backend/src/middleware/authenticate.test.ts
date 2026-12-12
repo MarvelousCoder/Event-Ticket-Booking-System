@@ -1,10 +1,11 @@
 import express from 'express';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
-import { createAuthenticate } from './authenticate';
+
 import { errorHandler } from './errorHandler';
 import { TokenService } from '../services/tokenService';
 import { config } from '../config';
+import { createAuthenticate } from './authenticate';
 
 describe('authenticate middleware', () => {
     const tokens = new TokenService();
