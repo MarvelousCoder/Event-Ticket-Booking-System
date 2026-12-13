@@ -25,3 +25,8 @@ export class UnauthorizedError extends AppError {
 export class ForbiddenError extends AppError {
     constructor(message: string) { super(403, 'FORBIDDEN', message); }
   }
+
+// 404: the thing you asked for does not exist.
+export class NotFoundError extends AppError {
+    constructor(code: string, message: string) { super(404, code, message); }
+  }

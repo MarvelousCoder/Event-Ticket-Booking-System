@@ -1,5 +1,5 @@
 import { db } from '../db/knex';
-import { Event, EventCategory, NewEvent } from '../models/event';
+import { Event, EventCategory, EventChanges, NewEvent } from '../models/event';
 
 // Shape of a row in the "events" table (snake_case, as in the database).
 interface EventRow {
@@ -35,5 +35,18 @@ export class EventRepository {
             .where('starts_at', '>', db.fn.now())
             .orderBy([{ column: 'starts_at', order: 'asc' }, { column: 'code', order: 'asc' }]);
         return rows.map((row) => toEvent(row as EventRow));
+    }
+
+    // Updates the editable fields only (never seats). Returns undefined when no event has this id.
+    async update(id: string, data: EventChanges): Promise<Event | undefined> {
+        const [row] = await db('events')
+            .where({ id })
+            .update({
+                code: data.code, name: data.name, venue: data.venue, category: data.category,
+                starts_at: data.startsAt, ticket_price_minor: data.ticketPriceMinor,
+                updated_at: db.fn.now(),
+            })
+            .returning('*');
+        return row ? toEvent(row as EventRow) : undefined;
     }
 }

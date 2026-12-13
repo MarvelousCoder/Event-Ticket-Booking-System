@@ -15,3 +15,7 @@ export interface Event {
 
 // What we need to create an event: everything except the id, which the database generates.
 export type NewEvent = Omit<Event, 'id'>;
+
+// What an admin may edit. Seats are left out on purpose: they change only through
+// booking, cancelling and add-seats, so exactly one place owns that number.
+export type EventChanges = Omit<NewEvent, 'seatsAvailable'>;

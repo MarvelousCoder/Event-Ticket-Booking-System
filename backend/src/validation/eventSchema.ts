@@ -16,3 +16,12 @@ export const createEventSchema = z.object({
     seatsAvailable: z.number().int('Seats must be a whole number').min(0, 'Seats cannot be negative'),
 });
 // zod drops unknown fields, so a client-sent "id" never reaches our code.
+
+// An update has the same rules as creating, minus seats (a client-sent seatsAvailable is dropped).
+export const updateEventSchema = createEventSchema.omit({ seatsAvailable: true });
+
+// The :id in the URL. Checking the format here means a malformed id gives a clean 400,
+// instead of Postgres throwing "invalid input syntax for type uuid" and the client seeing a 500.
+export const eventParamsSchema = z.object({
+    id: z.uuid('Event id must be a valid UUID'),
+});
