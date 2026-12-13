@@ -1,0 +1,30 @@
+import { db } from '../db/knex';
+import { Event, EventCategory, NewEvent } from '../models/event';
+
+// Shape of a row in the "events" table (snake_case, as in the database).
+interface EventRow {
+    id: string; code: string; name: string; venue: string; category: EventCategory;
+    starts_at: Date; ticket_price_minor: number; seats_available: number;
+}
+
+// Translate a database row into our domain object (camelCase).
+function toEvent(row: EventRow): Event {
+    return {
+        id: row.id, code: row.code, name: row.name, venue: row.venue, category: row.category,
+        startsAt: row.starts_at, ticketPriceMinor: row.ticket_price_minor, seatsAvailable: row.seats_available,
+    };
+}
+
+// The only place that talks SQL about events.
+export class EventRepository {
+    async create(data: NewEvent): Promise<Event> {
+        const [row] = await db('events')
+            .insert({
+                code: data.code, name: data.name, venue: data.venue, category: data.category,
+                starts_at: data.startsAt, ticket_price_minor: data.ticketPriceMinor,
+                seats_available: data.seatsAvailable,
+            })
+            .returning('*');
+        return toEvent(row as EventRow);
+    }
+}
