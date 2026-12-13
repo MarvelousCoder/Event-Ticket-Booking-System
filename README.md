@@ -272,6 +272,4 @@ Working with AI taught me to verify rather than trust. Things found by running t
  
 The repository was created on 11 Dec 2026. Commit types: `test` (red), `feat` (green), `refactor`, `fix`, `chore`, `docs`.
  
-## Deployment
-Not deployed. The app runs locally with the steps above.
  
