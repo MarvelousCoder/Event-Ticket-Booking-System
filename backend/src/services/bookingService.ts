@@ -26,6 +26,19 @@ export class BookingService {
         throw new ConflictError('SEATS_UNAVAILABLE', 'Not enough seats available');
     }
 
+    async cancel(userId: string, bookingId: string): Promise<Booking> {
+        const outcome = await this.bookings.cancel(userId, bookingId);
+        if ('booking' in outcome) return outcome.booking;
+
+        if (outcome.failure === 'BOOKING_NOT_FOUND') {
+            throw new NotFoundError('BOOKING_NOT_FOUND', 'Booking not found');
+        }
+        if (outcome.failure === 'EVENT_STARTED') {
+            throw new ConflictError('EVENT_STARTED', 'This event has already started');
+        }
+        throw new ConflictError('BOOKING_ALREADY_CANCELLED', 'This booking is already cancelled');
+    }
+
     listMyBookings(userId: string): Promise<MyBooking[]> {
         return this.bookings.findByUser(userId);
     }

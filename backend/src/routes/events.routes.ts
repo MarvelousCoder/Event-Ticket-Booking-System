@@ -2,7 +2,7 @@ import { RequestHandler, Router } from 'express';
 import { EventService } from '../services/eventService';
 import { requireAdmin } from '../middleware/requireAdmin';
 import { parse } from '../validation/parse';
-import { createEventSchema, eventParamsSchema, searchEventsSchema, updateEventSchema } from '../validation/eventSchema';
+import { addSeatsSchema, createEventSchema, eventParamsSchema, searchEventsSchema, updateEventSchema } from '../validation/eventSchema';
 
 // Routes only handle HTTP: read the request, call the service, send the response.
 export function createEventsRouter(eventService: EventService, authenticate: RequestHandler): Router {
@@ -30,6 +30,12 @@ export function createEventsRouter(eventService: EventService, authenticate: Req
         const { id } = parse(eventParamsSchema, req.params);
         const changes = parse(updateEventSchema, req.body);
         res.status(200).json({ event: await eventService.updateEvent(id, changes) });
+    });
+
+    router.post('/:id/add-seats', authenticate, requireAdmin, async (req, res) => {
+        const { id } = parse(eventParamsSchema, req.params);
+        const { seats } = parse(addSeatsSchema, req.body);
+        res.status(200).json({ event: await eventService.addSeats(id, seats) });
     });
 
     router.delete('/:id', authenticate, requireAdmin, async (req, res) => {

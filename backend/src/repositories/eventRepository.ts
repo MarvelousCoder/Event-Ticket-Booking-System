@@ -69,6 +69,18 @@ export class EventRepository {
             .returning('*');
         return row ? toEvent(row as EventRow) : undefined;
     }
+
+    // "seats + n" is computed by the database, so parallel additions cannot overwrite each other.
+    async addSeats(id: string, seats: number): Promise<Event | undefined> {
+        const [row] = await db('events')
+            .where({ id })
+            .update({
+                seats_available: db.raw('seats_available + ?', [seats]),
+                updated_at: db.fn.now(),
+            })
+            .returning('*');
+        return row ? toEvent(row as EventRow) : undefined;
+    }
     // Returns true if an event was deleted, false if no event has this id.
     // If bookings still point at the event, the database refuses (foreign key) and this throws.
     async delete(id: string): Promise<boolean> {

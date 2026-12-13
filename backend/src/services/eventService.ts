@@ -1,5 +1,5 @@
-import { isForeignKeyViolation, isUniqueViolation } from '../db/errors';
-import { ConflictError, NotFoundError } from '../errors';
+import { isForeignKeyViolation, isNumericOutOfRange, isUniqueViolation } from '../db/errors';
+import { ConflictError, NotFoundError, ValidationError } from '../errors';
 import { Event, EventChanges, EventSearchFilters, NewEvent } from '../models/event';
 import { EventRepository } from '../repositories/eventRepository';
 
@@ -42,6 +42,22 @@ export class EventService {
         return updated;
     }
 
+    async addSeats(id: string, seats: number): Promise<Event> {
+        let updated: Event | undefined;
+        try {
+            updated = await this.events.addSeats(id, seats);
+        } catch (error) {
+            if (isNumericOutOfRange(error)) {
+                throw new ValidationError('seats: the total would exceed the maximum');
+            }
+            throw error;
+        }
+        if (!updated) {
+            throw new NotFoundError('EVENT_NOT_FOUND', 'Event not found');
+        }
+        return updated;
+    }
+    
     async deleteEvent(id: string): Promise<void> {
         let deleted: boolean;
         try {

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { EVENT_CATEGORIES } from '../models/event';
+import { MAX_DB_INTEGER } from './limits';
 
 export const createEventSchema = z.object({
     // Upper case, so "rock-1" and "ROCK-1" can never be two different events.
@@ -57,4 +58,9 @@ export const searchEventsSchema = z.object({
     })
     .refine((f) => f.minPriceMinor === undefined || f.maxPriceMinor === undefined || f.minPriceMinor <= f.maxPriceMinor, {
         message: 'minPriceMinor must not be above maxPriceMinor', path: ['minPriceMinor'],
+    });
+
+export const addSeatsSchema = z.object({
+    seats: z.number().int('Seats must be a whole number').min(1, 'Add at least 1 seat')
+        .max(MAX_DB_INTEGER, 'Too many seats'),
     });

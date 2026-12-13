@@ -22,6 +22,10 @@ export type BookingOutcome =
     | { booking: Booking }
     | { failure: 'EVENT_NOT_FOUND' | 'EVENT_STARTED' | 'SEATS_UNAVAILABLE' };
 
+export type CancelOutcome =
+    | { booking: Booking }
+    | { failure: 'BOOKING_NOT_FOUND' | 'BOOKING_ALREADY_CANCELLED' | 'EVENT_STARTED' };
+
 export class BookingRepository {
     // Taking the seats and recording the booking succeed or fail together.
     book(userId: string, eventId: string, tickets: number): Promise<BookingOutcome> {
@@ -48,6 +52,38 @@ export class BookingRepository {
                 })
                 .returning('*');
             return { booking: toBooking(row as BookingRow) };
+        });
+    }
+
+    // Marking the booking cancelled and returning its seats succeed or fail together.
+    cancel(userId: string, bookingId: string): Promise<CancelOutcome> {
+        return db.transaction(async (trx) => {
+            // FOR UPDATE locks the booking: a second cancel waits here, then sees "cancelled".
+            // Filtering by user_id means someone else's booking looks exactly like a missing one.
+            const found = await trx('bookings as b')
+                .join('events as e', 'e.id', 'b.event_id')
+                .where({ 'b.id': bookingId, 'b.user_id': userId })
+                .select('b.status', trx.raw('e.starts_at <= now() AS started'))
+                .forUpdate('b')
+                .first();
+
+            if (!found) return { failure: 'BOOKING_NOT_FOUND' as const };
+            if (found.status === 'cancelled') return { failure: 'BOOKING_ALREADY_CANCELLED' as const };
+            if (found.started) return { failure: 'EVENT_STARTED' as const };
+
+            const [row] = await trx('bookings')
+                .where({ id: bookingId })
+                .update({ status: 'cancelled', cancelled_at: trx.fn.now() })
+                .returning('*');
+            const booking = toBooking(row as BookingRow);
+
+            await trx('events')
+                .where({ id: booking.eventId })
+                .update({
+                    seats_available: trx.raw('seats_available + ?', [booking.tickets]),
+                    updated_at: trx.fn.now(),
+                });
+            return { booking };
         });
     }
 
