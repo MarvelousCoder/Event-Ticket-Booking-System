@@ -362,3 +362,139 @@ describe('PUT /api/events/:id', () => {
         expect(res.status).toBe(409);
     });
 });
+
+describe('DELETE /api/events/:id', () => {
+    const app = createApp();
+    const unknownId = '00000000-0000-4000-8000-000000000000';
+
+    // Pass null to send no Authorization header at all. (undefined would trigger the default value.)
+    const remove = (id: string, header: string | null = authHeader('admin')) => {
+        const req = request(app).delete(`/api/events/${id}`);
+        return header === null ? req : req.set('Authorization', header);
+    };
+
+    // Inserts straight into the database and returns the new event's id.
+    const insertEvent = async (overrides: Record<string, unknown> = {}): Promise<string> => {
+        const [row] = await db('events')
+            .insert({
+                code: 'DEL-1', name: 'Show', venue: 'Hall', category: 'concert',
+                starts_at: inDays(10), ticket_price_minor: 10000, seats_available: 50,
+                ...overrides,
+            })
+            .returning('id');
+        return row.id as string;
+    };
+
+    // Creates a user and a booking for the event, straight in the database.
+    const insertBooking = async (eventId: string, status: 'confirmed' | 'cancelled'): Promise<void> => {
+        const [user] = await db('users')
+            .insert({ name: 'Asha Rao', email: 'asha@example.com', password_hash: 'not-a-real-hash', role: 'user' })
+            .returning('id');
+        await db('bookings').insert({
+            user_id: user.id, event_id: eventId, tickets: 2,
+            unit_price_minor: 10000, total_price_minor: 20000, status,
+            cancelled_at: status === 'cancelled' ? new Date() : null,
+        });
+    };
+
+    beforeEach(resetDb);
+
+    it('deletes the event and answers 204 with no body', async () => {
+        const id = await insertEvent();
+
+        const res = await remove(id);
+
+        expect(res.status).toBe(204);
+        expect(res.text).toBe('');
+    });
+
+    it('removes the event from the database', async () => {
+        const id = await insertEvent();
+
+        await remove(id);
+
+        expect(await db('events').where({ id }).first()).toBeUndefined();
+    });
+
+    it('leaves other events untouched', async () => {
+        const id = await insertEvent({ code: 'DEL-1' });
+        await insertEvent({ code: 'KEEP-1' });
+
+        const res = await remove(id);
+
+        expect(res.status).toBe(204);
+        const remaining = await db('events');
+        expect(remaining.map((e: { code: string }) => e.code)).toEqual(['KEEP-1']);
+    });
+
+    it('can delete an event that has already started (admin clean-up)', async () => {
+        const id = await insertEvent({ starts_at: inDays(-3) });
+
+        const res = await remove(id);
+
+        expect(res.status).toBe(204);
+    });
+
+    it('answers 404 EVENT_NOT_FOUND when deleting the same event twice', async () => {
+        const id = await insertEvent();
+        await remove(id);
+
+        const second = await remove(id);
+
+        expect(second.status).toBe(404);
+        expect(second.body.error.code).toBe('EVENT_NOT_FOUND');
+    });
+
+    it('answers 401 without a token', async () => {
+        const id = await insertEvent();
+
+        const res = await remove(id, null);
+
+        expect(res.status).toBe(401);
+    });
+
+    it('answers 403 for a regular user and deletes nothing', async () => {
+        const id = await insertEvent();
+
+        const res = await remove(id, authHeader('user'));
+
+        expect(res.status).toBe(403);
+        expect(await db('events').where({ id }).first()).toBeDefined();
+    });
+
+    it('answers 404 EVENT_NOT_FOUND for an id that does not exist', async () => {
+        const res = await remove(unknownId);
+
+        expect(res.status).toBe(404);
+        expect(res.body.error.code).toBe('EVENT_NOT_FOUND');
+    });
+
+    it('answers 400 for a malformed id instead of crashing the database query', async () => {
+        const res = await remove('not-a-uuid');
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    });
+
+    it('refuses to delete an event that has a confirmed booking (409 EVENT_HAS_BOOKINGS)', async () => {
+        const id = await insertEvent();
+        await insertBooking(id, 'confirmed');
+
+        const res = await remove(id);
+
+        expect(res.status).toBe(409);
+        expect(res.body.error.code).toBe('EVENT_HAS_BOOKINGS');
+        expect(await db('events').where({ id }).first()).toBeDefined();
+    });
+
+    it('also refuses when the only booking is cancelled, so booking history is never lost', async () => {
+        const id = await insertEvent();
+        await insertBooking(id, 'cancelled');
+
+        const res = await remove(id);
+
+        expect(res.status).toBe(409);
+        expect(res.body.error.code).toBe('EVENT_HAS_BOOKINGS');
+        expect(await db('bookings')).toHaveLength(1);
+    });
+});
