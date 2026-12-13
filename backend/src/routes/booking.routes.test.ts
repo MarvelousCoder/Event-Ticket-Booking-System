@@ -238,3 +238,101 @@ describe('GET /api/bookings/me', () => {
         expect(res.body.bookings[0].cancellable).toBe(false);
     });
 });
+
+
+describe('POST /api/bookings/:id/cancel', () => {
+    const cancel = (bookingId: string, header = authHeader('user', userId)) =>
+        request(app).post(`/api/bookings/${bookingId}/cancel`).set('Authorization', header);
+
+    // An event with 48 seats left, because this user's confirmed booking holds 2 of its 50.
+    const bookedEvent = async (event: Record<string, unknown> = {}) => {
+        const eventId = await insertEvent({ seats_available: 48, ...event });
+        const bookingId = await insertBooking(eventId, 'confirmed', { userId });
+        return { eventId, bookingId };
+    };
+
+    const rowOf = (bookingId: string) => db('bookings').where({ id: bookingId }).first();
+
+    // A refused cancel must change nothing.
+    const expectStillBooked = async (eventId: string, bookingId: string) => {
+        expect((await rowOf(bookingId)).status).toBe('confirmed');
+        expect(await seatsOf(eventId)).toBe(48);
+    };
+
+    it('cancels the booking and returns its tickets to the event', async () => {
+        const { eventId, bookingId } = await bookedEvent();
+
+        const res = await cancel(bookingId);
+
+        expect(res.status).toBe(200);
+        expect(res.body.booking).toMatchObject({ id: bookingId, eventId, tickets: 2, status: 'cancelled' });
+        expect((await rowOf(bookingId)).cancelled_at).not.toBeNull();
+        expect(await seatsOf(eventId)).toBe(50);
+    });
+
+    it('answers 401 without a token', async () => {
+        const { eventId, bookingId } = await bookedEvent();
+
+        const res = await request(app).post(`/api/bookings/${bookingId}/cancel`);
+
+        expect(res.status).toBe(401);
+        await expectStillBooked(eventId, bookingId);
+    });
+
+    // 404, not 403: someone else's booking id should not even be confirmed to exist.
+    it.each(['user' as const, 'admin' as const])('hides the booking from another %s', async (role) => {
+        const { eventId, bookingId } = await bookedEvent();
+        const otherId = await insertUser({ email: 'ravi@example.com', role });
+
+        const res = await cancel(bookingId, authHeader(role, otherId));
+
+        expect(res.status).toBe(404);
+        expect(res.body.error.code).toBe('BOOKING_NOT_FOUND');
+        await expectStillBooked(eventId, bookingId);
+    });
+
+    it('answers 404 for an unknown booking', async () => {
+        const res = await cancel(UNKNOWN_ID);
+
+        expect(res.status).toBe(404);
+        expect(res.body.error.code).toBe('BOOKING_NOT_FOUND');
+    });
+
+    it('rejects a malformed booking id', async () => {
+        const res = await cancel('not-a-uuid');
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    });
+
+    it('refuses to cancel twice', async () => {
+        const { eventId, bookingId } = await bookedEvent();
+        expect((await cancel(bookingId)).status).toBe(200);
+
+        const res = await cancel(bookingId);
+
+        expect(res.status).toBe(409);
+        expect(res.body.error.code).toBe('BOOKING_ALREADY_CANCELLED');
+        expect(await seatsOf(eventId)).toBe(50);
+    });
+
+    it('refuses to cancel once the event has started', async () => {
+        const { eventId, bookingId } = await bookedEvent({ starts_at: inDays(-1) });
+
+        const res = await cancel(bookingId);
+
+        expect(res.status).toBe(409);
+        expect(res.body.error.code).toBe('EVENT_STARTED');
+        await expectStillBooked(eventId, bookingId);
+    });
+
+    it('returns the seats only once when cancels arrive together', async () => {
+        const { eventId, bookingId } = await bookedEvent();
+
+        const responses = await Promise.all(Array.from({ length: 5 }, () => cancel(bookingId)));
+
+        const statuses = responses.map((res) => res.status).sort();
+        expect(statuses).toEqual([200, 409, 409, 409, 409]);
+        expect(await seatsOf(eventId)).toBe(50);
+    });
+});
