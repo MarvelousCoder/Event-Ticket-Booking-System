@@ -17,14 +17,32 @@ export async function insertEvent(overrides: Record<string, unknown> = {}): Prom
     return row.id as string;
 }
 
-// Creates a user and a booking for the event.
-export async function insertBooking(eventId: string, status: 'confirmed' | 'cancelled'): Promise<void> {
-    const [user] = await db('users')
-        .insert({ name: 'Asha Rao', email: 'asha@example.com', password_hash: 'not-a-real-hash', role: 'user' })
+// Returns the new user's id. Override the email when a test needs a second user.
+export async function insertUser(overrides: Record<string, unknown> = {}): Promise<string> {
+    const [row] = await db('users')
+        .insert({
+            name: 'Asha Rao', email: 'asha@example.com', password_hash: 'not-a-real-hash', role: 'user',
+            ...overrides,
+        })
         .returning('id');
-    await db('bookings').insert({
-        user_id: user.id, event_id: eventId, tickets: 2,
-        unit_price_minor: 10000, total_price_minor: 20000, status,
-        cancelled_at: status === 'cancelled' ? new Date() : null,
-    });
+    return row.id as string;
+}
+
+// Inserts a 2-ticket booking and returns its id. Creates a user unless one is given.
+export async function insertBooking(
+    eventId: string,
+    status: 'confirmed' | 'cancelled',
+    options: { userId?: string; bookedAt?: string } = {},
+): Promise<string> {
+    const userId = options.userId ?? (await insertUser());
+    const [row] = await db('bookings')
+        .insert({
+            user_id: userId, event_id: eventId, tickets: 2,
+            unit_price_minor: 10000, total_price_minor: 20000, status,
+            cancelled_at: status === 'cancelled' ? new Date() : null,
+            // Left out when not given, so the database default (now) applies.
+            ...(options.bookedAt && { booked_at: options.bookedAt }),
+        })
+        .returning('id');
+    return row.id as string;
 }
