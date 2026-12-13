@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+/* Tailwind v4: "dark:" follows the .dark class on <html> (set by ThemeProvider), not the OS setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ---------- Design tokens ----------
+   Warm "ember" palette. In dark mode the reds/oranges are LIFTED (lighter, a bit less saturated)
+   instead of just darkened, so they keep their glow and never look muddy on a dark surface. */
+:root {
+  --canvas: #fbf6f0;
+  --surface: #ffffff;
+  --surface-2: #f6ede3;
+  --ink: #241811;
+  --muted: #7d6b5d;
+  --line: #eadfd2;
+  --brand: #e8590c;
+  --brand-strong: #c2410c;
+  --brand-soft: #fde8d9;
+  --accent: #d6303a;
+  --accent-soft: #fde2e1;
+  --success: #2f855a;
+  --success-soft: #def5e8;
+  --shadow: 0 1px 2px rgb(60 30 10 / 6%), 0 8px 24px -12px rgb(60 30 10 / 18%);
+  --shadow-lift: 0 2px 4px rgb(60 30 10 / 8%), 0 22px 40px -18px rgb(194 65 12 / 38%);
+}
+.dark {
+  --canvas: #15110e;
+  --surface: #1e1914;
+  --surface-2: #28211b;
+  --ink: #f7ede3;
+  --muted: #b0a092;
+  --line: #34291f;
+  --brand: #f58b4c;
+  --brand-strong: #ffa56d;
+  --brand-soft: #3a2517;
+  --accent: #f0766b;
+  --accent-soft: #3d2220;
+  --success: #6fcf97;
+  --success-soft: #1c3426;
+  --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 10px 28px -14px rgb(0 0 0 / 60%);
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / 35%), 0 24px 44px -18px rgb(245 139 76 / 28%);
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --shadow-card: var(--shadow);
+  --shadow-lift: var(--shadow-lift);
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces", Georgia, serif;
+
+  --animate-rise: rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-fade: fade 0.2s ease-out both;
+  --animate-pop: pop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-toast: toast 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+  --animate-check: check 0.45s ease-out 0.1s both;
+
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.96); } to { opacity: 1; transform: none; } }
+  @keyframes toast { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+  @keyframes shimmer { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+  @keyframes check { from { stroke-dashoffset: 40; } to { stroke-dashoffset: 0; } }
+}
+
+html { background: var(--canvas); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+body { min-height: 100vh; }
+
+/* Soft glow behind the page: gives depth without being a heavy image. */
+.page-glow {
+  background:
+    radial-gradient(60rem 28rem at 85% -10%, color-mix(in srgb, var(--brand) 16%, transparent), transparent 70%),
+    radial-gradient(40rem 24rem at -10% 10%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%);
+}
+
+/* ---------- Animated light <-> dark switch ----------
+   Modern browsers: a circular reveal from the toggle button (View Transitions API).
+   Others: all colours simply cross-fade for a moment. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 2; }
+html.theme-fade, html.theme-fade *, html.theme-fade *::before, html.theme-fade *::after {
+  transition: background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease !important;
+}
+
+/* Respect people who ask their OS for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
+}
+
+input[type="datetime-local"], input[type="date"] { color-scheme: light; }
+.dark input[type="datetime-local"], .dark input[type="date"] { color-scheme: dark; }
