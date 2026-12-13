@@ -1,4 +1,4 @@
-import { isUniqueViolation } from '../db/errors';
+import { isForeignKeyViolation, isUniqueViolation } from '../db/errors';
 import { ConflictError, NotFoundError } from '../errors';
 import { Event, EventChanges, NewEvent } from '../models/event';
 import { EventRepository } from '../repositories/eventRepository';
@@ -35,6 +35,27 @@ export class EventService {
             throw new NotFoundError('EVENT_NOT_FOUND', 'Event not found');
         }
         return updated;
+    }
+
+    async deleteEvent(id: string): Promise<void> {
+        let deleted: boolean;
+        try {
+            deleted = await this.events.delete(id);
+        } catch (error) {
+            // Bookings are the only thing that references an event. The database refuses to orphan them,
+            // so we attempt the delete and translate its refusal. Checking first would leave a gap
+            // in which a booking could be made between the check and the delete.
+            if (isForeignKeyViolation(error)) {
+                throw new ConflictError(
+                    'EVENT_HAS_BOOKINGS',
+                    'This event has bookings and cannot be deleted',
+                );
+            }
+            throw error;
+        }
+        if (!deleted) {
+            throw new NotFoundError('EVENT_NOT_FOUND', 'Event not found');
+        }
     }
 
     // We let the database's unique index decide. Checking first and writing second

@@ -49,4 +49,10 @@ export class EventRepository {
             .returning('*');
         return row ? toEvent(row as EventRow) : undefined;
     }
+    // Returns true if an event was deleted, false if no event has this id.
+    // If bookings still point at the event, the database refuses (foreign key) and this throws.
+    async delete(id: string): Promise<boolean> {
+        const deletedCount = await db('events').where({ id }).del();
+        return deletedCount > 0;
+    }
 }

@@ -26,5 +26,11 @@ export function createEventsRouter(eventService: EventService, authenticate: Req
         res.status(200).json({ event: await eventService.updateEvent(id, changes) });
     });
 
+    router.delete('/:id', authenticate, requireAdmin, async (req, res) => {
+        const { id } = parse(eventParamsSchema, req.params);
+        await eventService.deleteEvent(id);
+        res.status(204).send();   // nothing to return for a deleted thing
+    });
+
     return router;
 }
