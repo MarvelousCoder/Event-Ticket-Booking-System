@@ -197,3 +197,168 @@ describe('GET /api/events', () => {
         expect(res.body.events[0].seatsAvailable).toBe(0);
     });
 });
+
+describe('PUT /api/events/:id', () => {
+    const app = createApp();
+    const unknownId = '00000000-0000-4000-8000-000000000000';
+    const changes = {
+        code: 'NEW-CODE',
+        name: 'Updated Name',
+        venue: 'New Venue',
+        category: 'sports',
+        startsAt: inDays(40),
+        ticketPriceMinor: 75000,
+    };
+
+    // Pass null to send no Authorization header at all. (undefined would trigger the default value.)
+    const update = (id: string, body: unknown, header: string | null = authHeader('admin')) => {
+        const req = request(app).put(`/api/events/${id}`);
+        return (header === null ? req : req.set('Authorization', header)).send(body as object);
+    };
+
+    // Inserts straight into the database and returns the new event's id.
+    const insertEvent = async (overrides: Record<string, unknown> = {}): Promise<string> => {
+        const [row] = await db('events')
+            .insert({
+                code: 'OLD-CODE', name: 'Show', venue: 'Hall', category: 'concert',
+                starts_at: inDays(10), ticket_price_minor: 10000, seats_available: 50,
+                ...overrides,
+            })
+            .returning('id');
+        return row.id as string;
+    };
+
+    beforeEach(resetDb);
+
+    it('updates every editable field and returns the updated event', async () => {
+        const id = await insertEvent();
+
+        const res = await update(id, changes);
+
+        expect(res.status).toBe(200);
+        expect(res.body.event).toEqual({
+            id,
+            code: 'NEW-CODE',
+            name: 'Updated Name',
+            venue: 'New Venue',
+            category: 'sports',
+            startsAt: new Date(changes.startsAt).toISOString(),
+            ticketPriceMinor: 75000,
+            seatsAvailable: 50,
+        });
+    });
+
+    it('persists the changes in the database', async () => {
+        const id = await insertEvent();
+
+        await update(id, changes);
+
+        const row = await db('events').where({ id }).first();
+        expect(row.name).toBe('Updated Name');
+        expect(row.ticket_price_minor).toBe(75000);
+    });
+
+    it('normalises the event code to trimmed upper case', async () => {
+        const id = await insertEvent();
+
+        const res = await update(id, { ...changes, code: '  new-code ' });
+
+        expect(res.status).toBe(200);
+        expect(res.body.event.code).toBe('NEW-CODE');
+    });
+
+    it('allows saving an event with its own unchanged code', async () => {
+        const id = await insertEvent({ code: 'SAME-CODE' });
+
+        const res = await update(id, { ...changes, code: 'SAME-CODE' });
+
+        expect(res.status).toBe(200);
+    });
+
+    it('ignores a client-sent seatsAvailable: seats change only through bookings and add-seats', async () => {
+        const id = await insertEvent({ seats_available: 50 });
+
+        const res = await update(id, { ...changes, seatsAvailable: 9999 });
+
+        expect(res.status).toBe(200);
+        expect(res.body.event.seatsAvailable).toBe(50);
+        expect((await db('events').where({ id }).first()).seats_available).toBe(50);
+    });
+
+    it('moves updated_at forward', async () => {
+        const id = await insertEvent({ updated_at: inDays(-5) });
+
+        await update(id, changes);
+
+        const row = await db('events').where({ id }).first();
+        expect(new Date(row.updated_at).getTime()).toBeGreaterThan(Date.now() - 60_000);
+    });
+
+    it('answers 401 without a token', async () => {
+        const id = await insertEvent();
+
+        const res = await update(id, changes, null);
+
+        expect(res.status).toBe(401);
+    });
+
+    it('answers 403 for a regular user and changes nothing', async () => {
+        const id = await insertEvent();
+
+        const res = await update(id, changes, authHeader('user'));
+
+        expect(res.status).toBe(403);
+        expect((await db('events').where({ id }).first()).name).toBe('Show');
+    });
+
+    it('answers 404 EVENT_NOT_FOUND for an id that does not exist', async () => {
+        const res = await update(unknownId, changes);
+
+        expect(res.status).toBe(404);
+        expect(res.body.error.code).toBe('EVENT_NOT_FOUND');
+    });
+
+    it('answers 400 for a malformed id instead of crashing the database query', async () => {
+        const res = await update('not-a-uuid', changes);
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    });
+
+    it.each([
+        ['a missing name', { ...changes, name: '' }],
+        ['an unknown category', { ...changes, category: 'festival' }],
+        ['a date in the past', { ...changes, startsAt: inDays(-1) }],
+        ['a negative price', { ...changes, ticketPriceMinor: -1 }],
+        ['a fractional price', { ...changes, ticketPriceMinor: 499.5 }],
+        ['no body at all', undefined],
+    ])('rejects %s with 400 and leaves the event unchanged', async (_label, body) => {
+        const id = await insertEvent();
+
+        const res = await update(id, body);
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
+        expect((await db('events').where({ id }).first()).name).toBe('Show');
+    });
+
+    it('rejects a code that belongs to another event with 409 EVENT_CODE_EXISTS', async () => {
+        await insertEvent({ code: 'TAKEN' });
+        const id = await insertEvent({ code: 'MINE' });
+
+        const res = await update(id, { ...changes, code: 'TAKEN' });
+
+        expect(res.status).toBe(409);
+        expect(res.body.error.code).toBe('EVENT_CODE_EXISTS');
+        expect((await db('events').where({ id }).first()).code).toBe('MINE');
+    });
+
+    it('treats codes that differ only by case as duplicates', async () => {
+        await insertEvent({ code: 'TAKEN' });
+        const id = await insertEvent({ code: 'MINE' });
+
+        const res = await update(id, { ...changes, code: 'taken' });
+
+        expect(res.status).toBe(409);
+    });
+});
