@@ -27,4 +27,13 @@ export class EventRepository {
             .returning('*');
         return toEvent(row as EventRow);
     }
+
+    // Events that have not started yet, soonest first. The code breaks ties so the order is always the same.
+    // "Now" comes from the database clock, so the filter doesn't depend on the app server's clock.
+    async findUpcoming(): Promise<Event[]> {
+        const rows = await db('events')
+            .where('starts_at', '>', db.fn.now())
+            .orderBy([{ column: 'starts_at', order: 'asc' }, { column: 'code', order: 'asc' }]);
+        return rows.map((row) => toEvent(row as EventRow));
+    }
 }

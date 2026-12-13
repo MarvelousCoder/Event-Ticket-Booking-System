@@ -8,6 +8,11 @@ import { createEventSchema } from '../validation/eventSchema';
 export function createEventsRouter(eventService: EventService, authenticate: RequestHandler): Router {
     const router = Router();
 
+    // Any logged-in user may browse events, so this route needs authenticate but not requireAdmin.
+    router.get('/', authenticate, async (_req, res) => {
+        res.status(200).json({ events: await eventService.listUpcomingEvents() });
+    });
+
     // Order matters: authenticate (who are you?) -> requireAdmin (may you?) -> validate -> act.
     router.post('/', authenticate, requireAdmin, async (req, res) => {
         const input = parse(createEventSchema, req.body);

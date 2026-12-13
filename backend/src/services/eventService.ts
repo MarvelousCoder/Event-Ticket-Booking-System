@@ -18,4 +18,9 @@ export class EventService {
             throw error;
         }
     }
+
+    // Only upcoming events. Sold-out ones stay in the list so the UI can show them as sold out.
+    listUpcomingEvents(): Promise<Event[]> {
+        return this.events.findUpcoming();
+    }
 }
