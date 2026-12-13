@@ -3,11 +3,10 @@ import { createApp } from '../app';
 import { db } from '../db/knex';
 import { resetDb } from '../test/resetDb';
 import { authHeader } from '../test/authHelpers';
+import { inDays, insertBooking, insertEvent } from '../test/factories';
 
 // One top-level afterAll per test file.
 afterAll(() => db.destroy());
-
-const inDays = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
 
 describe('POST /api/events', () => {
     const app = createApp();
@@ -121,14 +120,6 @@ describe('GET /api/events', () => {
         return header === null ? req : req.set('Authorization', header);
     };
 
-    // Inserts straight into the database: the API rejects past dates, so it cannot create every case we need.
-    const insertEvent = (overrides: Record<string, unknown> = {}) =>
-        db('events').insert({
-            code: 'EV-1', name: 'Show', venue: 'Hall', category: 'concert',
-            starts_at: inDays(10), ticket_price_minor: 10000, seats_available: 50,
-            ...overrides,
-        });
-
     beforeEach(resetDb);
 
     it('answers 401 without a token', async () => {
@@ -214,18 +205,6 @@ describe('PUT /api/events/:id', () => {
     const update = (id: string, body: unknown, header: string | null = authHeader('admin')) => {
         const req = request(app).put(`/api/events/${id}`);
         return (header === null ? req : req.set('Authorization', header)).send(body as object);
-    };
-
-    // Inserts straight into the database and returns the new event's id.
-    const insertEvent = async (overrides: Record<string, unknown> = {}): Promise<string> => {
-        const [row] = await db('events')
-            .insert({
-                code: 'OLD-CODE', name: 'Show', venue: 'Hall', category: 'concert',
-                starts_at: inDays(10), ticket_price_minor: 10000, seats_available: 50,
-                ...overrides,
-            })
-            .returning('id');
-        return row.id as string;
     };
 
     beforeEach(resetDb);
@@ -373,29 +352,17 @@ describe('DELETE /api/events/:id', () => {
         return header === null ? req : req.set('Authorization', header);
     };
 
-    // Inserts straight into the database and returns the new event's id.
-    const insertEvent = async (overrides: Record<string, unknown> = {}): Promise<string> => {
-        const [row] = await db('events')
-            .insert({
-                code: 'DEL-1', name: 'Show', venue: 'Hall', category: 'concert',
-                starts_at: inDays(10), ticket_price_minor: 10000, seats_available: 50,
-                ...overrides,
-            })
-            .returning('id');
-        return row.id as string;
-    };
-
-    // Creates a user and a booking for the event, straight in the database.
-    const insertBooking = async (eventId: string, status: 'confirmed' | 'cancelled'): Promise<void> => {
-        const [user] = await db('users')
-            .insert({ name: 'Asha Rao', email: 'asha@example.com', password_hash: 'not-a-real-hash', role: 'user' })
-            .returning('id');
-        await db('bookings').insert({
-            user_id: user.id, event_id: eventId, tickets: 2,
-            unit_price_minor: 10000, total_price_minor: 20000, status,
-            cancelled_at: status === 'cancelled' ? new Date() : null,
-        });
-    };
+    // // Creates a user and a booking for the event, straight in the database.
+    // const insertBooking = async (eventId: string, status: 'confirmed' | 'cancelled'): Promise<void> => {
+    //     const [user] = await db('users')
+    //         .insert({ name: 'Asha Rao', email: 'asha@example.com', password_hash: 'not-a-real-hash', role: 'user' })
+    //         .returning('id');
+    //     await db('bookings').insert({
+    //         user_id: user.id, event_id: eventId, tickets: 2,
+    //         unit_price_minor: 10000, total_price_minor: 20000, status,
+    //         cancelled_at: status === 'cancelled' ? new Date() : null,
+    //     });
+    // };
 
     beforeEach(resetDb);
 
