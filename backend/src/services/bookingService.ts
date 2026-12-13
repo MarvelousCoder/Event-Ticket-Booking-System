@@ -1,5 +1,5 @@
-import { isForeignKeyViolation } from '../db/errors';
-import { ConflictError, NotFoundError, UnauthorizedError } from '../errors';
+import { isForeignKeyViolation, isNumericOutOfRange } from '../db/errors';
+import { ConflictError, NotFoundError, UnauthorizedError, ValidationError } from '../errors';
 import { Booking, MyBooking } from '../models/booking';
 import { BookingOutcome, BookingRepository } from '../repositories/bookingRepository';
 
@@ -15,6 +15,12 @@ export class BookingService {
             if (isForeignKeyViolation(error)) {
                 throw new UnauthorizedError('INVALID_TOKEN', 'This account no longer exists');
             }
+            // price x tickets is computed for the booking row; if it does not fit the column, the database
+            // refuses it and the whole transaction (including the seat decrease) is rolled back.
+            if (isNumericOutOfRange(error)) {
+                throw new ValidationError('tickets: the total price would exceed the maximum');
+            }
+            throw error;
             throw error;
         }
         if ('booking' in outcome) return outcome.booking;

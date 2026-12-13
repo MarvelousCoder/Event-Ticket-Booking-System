@@ -13,8 +13,10 @@ export const createEventSchema = z.object({
         .transform((value) => new Date(value))
         .refine((date) => date.getTime() > Date.now(), 'Event date must be in the future'),
     // Whole numbers only: the database column is an integer and money must never be a float.
-    ticketPriceMinor: z.number().int('Price must be a whole number of paise').min(0, 'Price cannot be negative'),
-    seatsAvailable: z.number().int('Seats must be a whole number').min(0, 'Seats cannot be negative'),
+    ticketPriceMinor: z.number().int('Price must be a whole number of paise').min(0, 'Price cannot be negative')
+        .max(MAX_DB_INTEGER, 'Price is too high'),
+    seatsAvailable: z.number().int('Seats must be a whole number').min(0, 'Seats cannot be negative')
+        .max(MAX_DB_INTEGER, 'Too many seats'),
 });
 // zod drops unknown fields, so a client-sent "id" never reaches our code.
 
@@ -41,7 +43,8 @@ const optionalDate = z.preprocess(
 // Query-string values arrive as text, so coerce to a number, then insist on a whole, non-negative one.
 const optionalPrice = z.preprocess(
     blankToUndefined,
-    z.coerce.number().int('Price must be a whole number of paise').min(0, 'Price cannot be negative').optional(),
+    z.coerce.number().int('Price must be a whole number of paise').min(0, 'Price cannot be negative')
+        .max(MAX_DB_INTEGER, 'Price is too high').optional(),
 );
 
 export const searchEventsSchema = z.object({
