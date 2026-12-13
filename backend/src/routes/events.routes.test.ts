@@ -115,9 +115,10 @@ describe('POST /api/events', () => {
 
 describe('GET /api/events', () => {
     const app = createApp();
-    const list = (header: string | undefined = authHeader('user')) => {
+    // Pass null to send no Authorization header at all. (undefined would trigger the default value.)
+    const list = (header: string | null = authHeader('user')) => {
         const req = request(app).get('/api/events');
-        return header === undefined ? req : req.set('Authorization', header);
+        return header === null ? req : req.set('Authorization', header);
     };
 
     // Inserts straight into the database: the API rejects past dates, so it cannot create every case we need.
@@ -131,7 +132,7 @@ describe('GET /api/events', () => {
     beforeEach(resetDb);
 
     it('answers 401 without a token', async () => {
-        const res = await list(undefined);
+        const res = await list(null);
 
         expect(res.status).toBe(401);
     });
