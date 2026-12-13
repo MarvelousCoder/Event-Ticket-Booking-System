@@ -1,6 +1,6 @@
 import { isForeignKeyViolation, isUniqueViolation } from '../db/errors';
 import { ConflictError, NotFoundError } from '../errors';
-import { Event, EventChanges, NewEvent } from '../models/event';
+import { Event, EventChanges, EventSearchFilters, NewEvent } from '../models/event';
 import { EventRepository } from '../repositories/eventRepository';
 
 export class EventService {
@@ -22,6 +22,11 @@ export class EventService {
     // Only upcoming events. Sold-out ones stay in the list so the UI can show them as sold out.
     listUpcomingEvents(): Promise<Event[]> {
         return this.events.findUpcoming();
+    }
+
+    // Upcoming events matching every filter given (see EventSearchFilters).
+    searchEvents(filters: EventSearchFilters): Promise<Event[]> {
+        return this.events.search(filters);
     }
 
     async updateEvent(id: string, changes: EventChanges): Promise<Event> {

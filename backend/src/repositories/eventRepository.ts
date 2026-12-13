@@ -1,5 +1,5 @@
 import { db } from '../db/knex';
-import { Event, EventCategory, EventChanges, NewEvent } from '../models/event';
+import { Event, EventCategory, EventChanges, EventSearchFilters, NewEvent } from '../models/event';
 
 // Shape of a row in the "events" table (snake_case, as in the database).
 interface EventRow {
@@ -13,6 +13,12 @@ function toEvent(row: EventRow): Event {
         id: row.id, code: row.code, name: row.name, venue: row.venue, category: row.category,
         startsAt: row.starts_at, ticketPriceMinor: row.ticket_price_minor, seatsAvailable: row.seats_available,
     };
+}
+
+// In a LIKE pattern, % and _ are wildcards and \ is the escape character (the PostgreSQL default).
+// Escaping them makes user text match literally, so searching for "%" does not match everything.
+function escapeLike(text: string): string {
+    return text.replace(/[\\%_]/g, (character) => `\\${character}`);
 }
 
 // The only place that talks SQL about events.
@@ -29,11 +35,25 @@ export class EventRepository {
     }
 
     // Events that have not started yet, soonest first. The code breaks ties so the order is always the same.
-    // "Now" comes from the database clock, so the filter doesn't depend on the app server's clock.
-    async findUpcoming(): Promise<Event[]> {
-        const rows = await db('events')
-            .where('starts_at', '>', db.fn.now())
-            .orderBy([{ column: 'starts_at', order: 'asc' }, { column: 'code', order: 'asc' }]);
+    findUpcoming(): Promise<Event[]> {
+        return this.search({});
+    }
+
+    // Upcoming events that match every filter given. "Now" comes from the database clock,
+    // so the filter doesn't depend on the app server's clock.
+    async search(filters: EventSearchFilters): Promise<Event[]> {
+        const query = db('events').where('starts_at', '>', db.fn.now());
+
+        if (filters.name) query.whereILike('name', `%${escapeLike(filters.name)}%`);
+        if (filters.venue) query.whereILike('venue', `%${escapeLike(filters.venue)}%`);
+        if (filters.category) query.where('category', filters.category);
+        if (filters.from) query.where('starts_at', '>=', filters.from);
+        if (filters.to) query.where('starts_at', '<=', filters.to);
+        // Compare with undefined, not truthiness: a price of 0 is a valid filter.
+        if (filters.minPriceMinor !== undefined) query.where('ticket_price_minor', '>=', filters.minPriceMinor);
+        if (filters.maxPriceMinor !== undefined) query.where('ticket_price_minor', '<=', filters.maxPriceMinor);
+
+        const rows = await query.orderBy([{ column: 'starts_at', order: 'asc' }, { column: 'code', order: 'asc' }]);
         return rows.map((row) => toEvent(row as EventRow));
     }
 
@@ -55,4 +75,6 @@ export class EventRepository {
         const deletedCount = await db('events').where({ id }).del();
         return deletedCount > 0;
     }
+
+    
 }

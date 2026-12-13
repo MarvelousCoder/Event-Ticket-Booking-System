@@ -25,3 +25,36 @@ export const updateEventSchema = createEventSchema.omit({ seatsAvailable: true }
 export const eventParamsSchema = z.object({
     id: z.uuid('Event id must be a valid UUID'),
 });
+
+
+// A search form sends blank fields as "" (for example "?name=&venue="). Treat those as "not provided".
+// This matters most for numbers: Number("") is 0, which would silently become a "price at most 0" filter.
+const blankToUndefined = (value: unknown) =>
+    typeof value === 'string' && value.trim() === '' ? undefined : value;
+
+const optionalText = z.preprocess(blankToUndefined, z.string().trim().optional());
+const optionalDate = z.preprocess(
+    blankToUndefined,
+    z.iso.datetime({ offset: true }).transform((value) => new Date(value)).optional(),
+);
+// Query-string values arrive as text, so coerce to a number, then insist on a whole, non-negative one.
+const optionalPrice = z.preprocess(
+    blankToUndefined,
+    z.coerce.number().int('Price must be a whole number of paise').min(0, 'Price cannot be negative').optional(),
+);
+
+export const searchEventsSchema = z.object({
+    name: optionalText,
+    venue: optionalText,
+    category: z.preprocess(blankToUndefined, z.enum(EVENT_CATEGORIES).optional()),
+    from: optionalDate,
+    to: optionalDate,
+    minPriceMinor: optionalPrice,
+    maxPriceMinor: optionalPrice,
+})
+    .refine((f) => !f.from || !f.to || f.from.getTime() <= f.to.getTime(), {
+        message: 'from must not be after to', path: ['from'],
+    })
+    .refine((f) => f.minPriceMinor === undefined || f.maxPriceMinor === undefined || f.minPriceMinor <= f.maxPriceMinor, {
+        message: 'minPriceMinor must not be above maxPriceMinor', path: ['minPriceMinor'],
+    });

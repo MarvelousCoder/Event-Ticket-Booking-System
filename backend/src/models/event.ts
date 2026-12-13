@@ -19,3 +19,16 @@ export type NewEvent = Omit<Event, 'id'>;
 // What an admin may edit. Seats are left out on purpose: they change only through
 // booking, cancelling and add-seats, so exactly one place owns that number.
 export type EventChanges = Omit<NewEvent, 'seatsAvailable'>;
+
+
+// Optional search filters. All of them combine with AND; a missing filter means "do not filter on this".
+// "| undefined" is written out because the project uses exactOptionalPropertyTypes.
+export interface EventSearchFilters {
+    name?: string | undefined;             // case-insensitive partial match
+    venue?: string | undefined;            // case-insensitive partial match
+    category?: EventCategory | undefined;  // exact
+    from?: Date | undefined;               // starts at or after (inclusive)
+    to?: Date | undefined;                 // starts at or before (inclusive)
+    minPriceMinor?: number | undefined;    // paise, inclusive
+    maxPriceMinor?: number | undefined;    // paise, inclusive
+}
